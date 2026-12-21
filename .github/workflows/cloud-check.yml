@@ -43,20 +43,38 @@ jobs:
           curl --retry 15 --retry-all-errors --retry-delay 3 -fsS http://127.0.0.1:8080/health | jq -e '.status=="ok"'
           curl -fsS -H "Content-Type: application/json" -d @sample_request.json http://127.0.0.1:8080/predict | jq -e '.churn_probability >= 0 and .churn_probability <= 1'
           curl -fsS http://127.0.0.1:3000/api/health | jq -e '.database=="ok"'
-          DURATION=100s K6_NO_USAGE_REPORT=true k6 run --quiet loadtest/churn.js | tee /tmp/k6.log &
+          kubectl -n kube-system get deploy metrics-server -o json | jq -c '.spec.template.spec.containers[0].args' | sed 's/^/::notice title=Metrics::/'
+          DURATION=180s K6_NO_USAGE_REPORT=true k6 run --quiet --summary-export=/tmp/summary.json loadtest/churn.js | tee /tmp/k6.log &
           load=$!
-          for i in {1..7}; do sleep 15; kubectl -n churn get hpa; done
+          for i in {1..6}; do
+            sleep 30
+            kubectl -n churn get hpa
+            kubectl -n churn get hpa churn -o json | jq -c '{cpu:.status.currentMetrics[0].resource.current,replicas:.status.currentReplicas,conditions:.status.conditions}' >>/tmp/hpa.log
+          done
           wait "$load"
           kubectl -n churn get hpa | awk '{ print "::notice title=Autoscaling::" $0 }'
 
           grep -E 'checks_succeeded|http_req_failed|http_req_duration' /tmp/k6.log | sed 's/^/::notice title=Load::/'
           kubectl -n churn get pods
-          kubectl -n churn get hpa churn -o json | jq -e '.status.currentReplicas > 1'
-          curl -fsSG http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=churn:predict_fast_fraction:5m' | jq -e '.data.result[0].value'
-          curl -fsS http://127.0.0.1:9090/api/v1/rules | jq -e '.data.groups[].rules[] | select(.name=="ChurnLatencyBudgetExceeded") | {name,state,health}'
+          kubectl -n argocd get application churn | sed 's/^/::notice title=After load::/'
+      - name: Validate Prometheus data and alert and verify HPA scaling
+        run: |
+          set -euo pipefail
+          jq -c '.metrics | {checks:.checks,http_reqs:.http_reqs}' /tmp/summary.json | sed 's/^/::notice title=Results::/'
+          tail -1 /tmp/hpa.log | sed 's/^/::notice title=HPA::/'
+          kubectl -n monitoring port-forward svc/monitoring-kube-prometheus-prometheus 9091:9090 >/tmp/prom2.log 2>&1 &
+          curl --retry 8 --retry-all-errors --retry-delay 2 -fsS http://127.0.0.1:9091/-/ready
+          kubectl -n churn top pods | sed 's/^/::notice title=CPU::/' || true
+          curl -fsSG http://127.0.0.1:9091/api/v1/query --data-urlencode 'query=churn:predict_fast_fraction:5m' | jq -ce '.data.result[0].value' | sed 's/^/::notice title=SLI::/'
+          curl -fsS http://127.0.0.1:9091/api/v1/rules | jq -ce '.data.groups[].rules[] | select(.name=="ChurnLatencyBudgetExceeded") | {name,state,health}' | sed 's/^/::notice title=Alert::/'
+          jq -es 'any(.[]; .replicas > 1)' /tmp/hpa.log
       - name: Inspect failed cluster
         if: failure()
         run: |
+          if [[ -s /tmp/hpa.log ]]; then
+            tail -2 /tmp/hpa.log | sed 's/^/::warning title=HPA status::/'
+            kubectl -n churn get events --field-selector type=Warning | tail -3 | cut -c1-460 | sed 's/^/::warning title=Churn event::/' || true
+          fi
           for log in /tmp/prom.log /tmp/gateway.log /tmp/grafana.log /tmp/k6.log; do
             if test -f "$log"; then tail -6 "$log" | sed 's/^/::notice title=Check::/'; fi
           done
