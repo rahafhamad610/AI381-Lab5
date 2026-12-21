@@ -1,0 +1,47 @@
+name: Lab 5 minikube integration test
+on:
+  push:
+    branches: [lab5-cloud-check]
+permissions:
+  contents: read
+jobs:
+  minikube:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install verified lab tools
+        run: |
+          bash scripts/install-tools.sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Start minikube and check Argo CD deployment
+        run: bash scripts/cluster.sh
+      - name: Check the Gateway, prediction, scaling and monitoring
+        run: |
+          set -euo pipefail
+          kubectl config use-context lab5
+          kubectl -n argocd get application churn
+          kubectl -n churn get hpa,pods
+          kubectl -n edge port-forward svc/traefik 8080:80 >/tmp/gateway.log 2>&1 &
+          kubectl -n monitoring port-forward svc/monitoring-kube-prometheus-prometheus 9090:9090 >/tmp/prom.log 2>&1 &
+          kubectl -n monitoring port-forward svc/monitoring-grafana 3000:80 >/tmp/grafana.log 2>&1 &
+          curl --retry 15 --retry-all-errors --retry-delay 3 -fsS http://127.0.0.1:8080/health | jq -e '.status=="ok"'
+          curl -fsS -H "Content-Type: application/json" -d @sample_request.json http://127.0.0.1:8080/predict | jq -e '.churn_probability >= 0 and .churn_probability <= 1'
+          curl -fsS http://127.0.0.1:3000/api/health | jq -e '.database=="ok"'
+          DURATION=100s K6_NO_USAGE_REPORT=true k6 run --quiet loadtest/churn.js &
+          load=$!
+          for i in {1..7}; do sleep 15; kubectl -n churn get hpa; done
+          wait "$load"
+          kubectl -n churn get pods
+          kubectl -n churn get hpa churn -o json | jq -e '.status.currentReplicas > 1'
+          curl -fsSG http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=churn:predict_fast_fraction:5m' | jq -e '.data.result[0].value'
+          curl -fsS http://127.0.0.1:9090/api/v1/rules | jq -e '.data.groups[].rules[] | select(.name=="ChurnLatencyBudgetExceeded") | {name,state,health}'
+      - name: Inspect failed cluster
+        if: failure()
+        run: |
+          kubectl --context lab5 get pods -A || exit 0
+          kubectl --context lab5 -n argocd get application churn -o json | jq '.status | {sync,health,conditions}'
+          kubectl --context lab5 get events -A --field-selector type=Warning | tail -25
