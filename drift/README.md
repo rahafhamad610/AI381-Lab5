@@ -1,6 +1,6 @@
 # A controlled input shift
 
-Open [report.html](report.html) locally after cloning. [summary.json](summary.json) contains the numeric results. With the API running, reproduce the experiment from the repository root with `python -m drift.generate --base-url http://127.0.0.1:8080` through Traefik, or omit the URL for a local server on port 8000. Install the Python and MLOps requirements first. Regeneration replaces the two outputs.
+Open [report.html](report.html) locally after cloning. [summary.json](summary.json) contains the numeric results. With the API running, reproduce the experiment from the repository root with `python -m drift.generate --base-url http://127.0.0.1:8080` through Traefik, or omit the URL for a local server on port 8000. Install the dependencies with `python -m pip install -r drift/requirements.txt` first. Regeneration replaces the two outputs.
 
 The included run used the local starter model. All 300 POST requests returned valid probabilities. The reference is all 1,200 rows of churn_v1.csv with IDs and labels removed. The current batch samples those rows without replacement (seed 381), caps tenure at six months, adds 45 to monthly charges and four support calls, and changes every contract to month-to-month.
 

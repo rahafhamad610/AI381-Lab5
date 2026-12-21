@@ -15,7 +15,6 @@ on:
       - "requirements*.txt"
       - "Dockerfile"
       - ".dockerignore"
-      - "artifacts/**"
       - "sample_request.json"
       - ".github/workflows/ci.yml"
   workflow_dispatch:

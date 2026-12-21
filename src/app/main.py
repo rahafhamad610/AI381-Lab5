@@ -2,8 +2,8 @@
 
     uvicorn src.app.main:app --port 8000
 
-/health   which model is running (Lab 1 Twist 3, Lab 3 lineage)
-/predict  a churn probability for one customer (Lab 2)
+/health   which model is running
+/predict  a churn probability for one customer
 /metrics  Prometheus metrics: requests, latency, errors, predictions (Lab 5)
 """
 

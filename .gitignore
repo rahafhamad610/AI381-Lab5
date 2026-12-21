@@ -4,14 +4,4 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 models/
-artifacts/*
-!artifacts/.gitkeep
-reports/
-mlflow.db
-mlruns/
-mlartifacts/
-infra/.terraform/
-infra/*.tfstate*
-infra/backend.hcl
-infra/terraform.tfvars
-infra/tfplan
+.env

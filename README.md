@@ -1,50 +1,62 @@
 # AI381 Lab 5 · Churn prediction on Kubernetes
 
-This project uses the course **AI381 Lab 5 starter** by Dr. Tariq Al-Omari. It trains a logistic regression model, serves FastAPI predictions and deploys to a local minikube cluster using GitOps. The previous Azure Container Apps workflow is preserved under `examples/lab3` and is inactive.
+Based on the AI381 Lab 5 starter by Dr. Tariq Al-Omari. The FastAPI service predicts customer churn. GitHub Actions tests and publishes a commit-tagged image to GHCR, then updates the image in Git. Argo CD syncs [deploy/](deploy/) to minikube.
 
-**Start with [WINDOWS.md](WINDOWS.md)** for setup, commands, troubleshooting, rollback and the recording checklist. Use [VIDEO.md](VIDEO.md) to rehearse the checkpoints.
+## Lab files
 
-## What runs where
+| Component | Files |
+|---|---|
+| Delivery | [CI workflow](.github/workflows/ci.yml) · [Argo CD application](gitops/application.yaml) |
+| Kubernetes | [Deployment and probes](deploy/deployment.yaml) · [Service, Gateway and HTTPRoute](deploy/network.yaml) · [HPA](deploy/hpa.yaml) |
+| Monitoring | [Grafana dashboard](deploy/dashboard.json) · [Prometheus rules](deploy/monitoring.yaml) · [Latency SLO](monitoring/SLO.md) |
+| Load and recovery | [k6 test](loadtest/churn.js) · [Failed rollout script](scripts/bad-release.sh) |
+| Data drift | [Evidently HTML report](drift/report.html) · [Results and interpretation](drift/README.md) |
+| AKS | [Monthly cost estimate](COST.md) |
 
-1. [GitHub Actions](.github/workflows/ci.yml) lints, trains, tests, builds, smoke-tests and scans the image. A successful main-branch build pushes a full commit SHA tag to GHCR. A separate job commits the new tag in [deployment.yaml](deploy/deployment.yaml). The initial `bootstrap` placeholder must be replaced by CI before cluster setup.
-2. [Argo CD](gitops/application.yaml) follows `main:deploy/`. Kustomize packages the [dashboard JSON](deploy/dashboard.json) as a ConfigMap. Argo restores the desired configuration but leaves the replica count to the [HPA](deploy/hpa.yaml).
-3. Traefik routes [HTTPRoute → Service](deploy/network.yaml) → ready pods. Only health and prediction are routed externally. Prometheus scrapes each pod's metrics through a [ServiceMonitor](deploy/monitoring.yaml).
-4. [k6](loadtest/churn.js) sends varied customers. Grafana shows throughput, p95, error fraction and the distribution of predictions. The [latency objective](monitoring/SLO.md) and alert use a five-minute window.
-5. [Evidently report](drift/report.html) · [drift interpretation](drift/README.md) · [numeric results](drift/summary.json) · [AKS cost estimate](COST.md).
+## Run on minikube
 
-## Local development with Python 3.12
+Use Ubuntu or WSL2 with Docker running, 4 CPUs and 6 GiB available for minikube. Run these commands from the repository root. The installer targets x86-64 Linux.
 
-Run from this directory in Bash. The API loads a model on startup, so train first.
+```bash
+bash scripts/install-tools.sh
+export PATH="$HOME/.local/bin:$PATH"
+git pull --ff-only
+bash scripts/cluster.sh
+kubectl config use-context lab5
+kubectl -n argocd get applications
+kubectl -n churn get pods,svc,hpa,gateway,httproute
+```
+
+Run each port-forward in a separate terminal.
+
+```bash
+kubectl -n edge port-forward svc/traefik 8080:80
+kubectl -n monitoring port-forward svc/monitoring-grafana 3000:80
+kubectl -n monitoring port-forward svc/monitoring-kube-prometheus-prometheus 9090:9090
+kubectl -n argocd port-forward svc/argocd-server 8443:443
+```
+
+Check the API and generate traffic. Watch `kubectl -n churn get hpa -w` in another terminal and open **AI381 · Churn under load** in Grafana.
+
+```bash
+curl -fsS http://localhost:8080/health
+curl -fsS -H 'Content-Type: application/json' -d @sample_request.json http://localhost:8080/predict
+k6 run loadtest/churn.js
+```
+
+## Rollback
+
+On the lab cluster only, run `bash scripts/bad-release.sh` on a clean main branch. Review, commit and push the readiness path change. After Argo syncs, check the new pod's readiness failure with `kubectl -n churn describe pods`. The old pod should still serve requests. Revert that exact commit with `git revert --no-edit <bad-commit-sha>`, push, and verify recovery with `kubectl -n churn rollout status deployment/churn` after Argo syncs the revert.
+
+## Local tests and drift report
+
+Use Python 3.12. To regenerate the report, keep the Gateway port-forward running.
 
 ```bash
 python3.12 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements-dev.txt -r requirements-mlops.txt
-ruff check .
+python -m pip install -r requirements-dev.txt -r drift/requirements.txt
 python -m src.train.train
 pytest -q tests
-uvicorn src.app.main:app --host 127.0.0.1 --port 8000
+python -m drift.generate --base-url http://127.0.0.1:8080
 ```
-
-In another shell, use the same virtual environment.
-
-```bash
-source .venv/bin/activate
-curl -fsS http://127.0.0.1:8000/health
-curl -fsS -H 'Content-Type: application/json' -d @sample_request.json http://127.0.0.1:8000/predict
-curl -fsS http://127.0.0.1:8000/metrics | grep -E '^(http_requests_total|churn_prediction_probability_count)'
-python -m drift.generate
-```
-
-Optional checks with kubectl, promtool and Docker installed:
-
-```bash
-kubectl kustomize deploy
-python monitoring/check.py
-docker build --build-arg GIT_SHA="$(git rev-parse HEAD)" -t churn-api:local .
-docker run --rm --read-only --tmpfs /tmp --cap-drop ALL --security-opt=no-new-privileges -p 127.0.0.1:18000:8000 churn-api:local
-```
-
-## Evidence and limits
-
-The bundled local run scored ROC AUC 0.783 against the 0.70 gate. A short three-user Docker smoke test completed 547 valid predictions in 12 seconds. The drift experiment used a separate 300-request batch. These are local checks. Verify CI publication, synchronization, the failed revision, recovery, live dashboard, HPA and alert on your cluster before recording.
