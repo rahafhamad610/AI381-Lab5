@@ -48,7 +48,7 @@ helm repo add prometheus-community https://prometheus-community.github.io/helm-c
 helm repo update traefik prometheus-community
 helm upgrade --install traefik traefik/traefik --version 43.3.1 --kube-context lab5 \
   -n edge --create-namespace --set providers.kubernetesGateway.enabled=true \
-  --set gateway.enabled=false --set gatewayClass.enabled=false --set service.type=ClusterIP \
+  --set gateway.enabled=false --set gatewayClass.enabled=false --set service.spec.type=ClusterIP \
   --set providers.kubernetesGateway.statusAddress.service.enabled=false --wait --timeout 8m
 k apply -f gitops/gateway-class.yaml
 k wait --for=condition=Accepted gatewayclass/traefik --timeout=120s
