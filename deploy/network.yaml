@@ -1,0 +1,37 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: churn
+  labels: {app: churn}
+spec:
+  type: ClusterIP
+  selector: {app: churn}
+  ports:
+    - {name: http, port: 80, targetPort: http}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: churn
+spec:
+  gatewayClassName: traefik
+  listeners:
+    - name: web
+      port: 8000
+      protocol: HTTP
+      allowedRoutes:
+        namespaces: {from: Same}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: churn
+spec:
+  parentRefs:
+    - {name: churn, sectionName: web}
+  rules:
+    - matches:
+        - path: {type: Exact, value: /health}
+        - path: {type: Exact, value: /predict}
+      backendRefs:
+        - {name: churn, port: 80}

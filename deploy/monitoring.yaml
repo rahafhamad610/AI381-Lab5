@@ -1,0 +1,38 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: churn
+spec:
+  selector:
+    matchLabels: {app: churn}
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 10s
+      scrapeTimeout: 5s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: churn
+spec:
+  groups:
+    - name: churn.latency
+      interval: 15s
+      rules:
+        - record: churn:predict_fast_fraction:5m
+          expr: |
+            sum(rate(http_request_duration_seconds_bucket{namespace="churn",service="churn",path="/predict",le="0.1"}[5m]))
+            /
+            sum(rate(http_request_duration_seconds_count{namespace="churn",service="churn",path="/predict"}[5m]))
+        - alert: ChurnLatencyBudgetExceeded
+          expr: |
+            churn:predict_fast_fraction:5m < 0.95
+            and
+            sum(increase(http_request_duration_seconds_count{namespace="churn",service="churn",path="/predict"}[5m])) >= 100
+          for: 1m
+          labels:
+            severity: warning
+          annotations:
+            summary: Fewer than 95% of prediction requests finished within 100 ms
+            description: Check CPU throttling, ready replicas and request volume before scaling or reverting.

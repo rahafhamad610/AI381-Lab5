@@ -1,0 +1,36 @@
+{
+  "reference_rows": 1200,
+  "accepted_requests": 300,
+  "model_versions": [
+    "local"
+  ],
+  "metrics": [
+    {
+      "metric": "DriftedColumnsCount(drift_share=0.5)",
+      "value": {
+        "count": 4.0,
+        "share": 0.8
+      }
+    },
+    {
+      "metric": "ValueDrift(column=monthly_charges,method=Wasserstein distance (normed),threshold=0.1)",
+      "value": 1.5786596342646633
+    },
+    {
+      "metric": "ValueDrift(column=tenure_months,method=Jensen-Shannon distance,threshold=0.1)",
+      "value": 0.7802391047675838
+    },
+    {
+      "metric": "ValueDrift(column=support_calls,method=Jensen-Shannon distance,threshold=0.1)",
+      "value": 0.7811113761861465
+    },
+    {
+      "metric": "ValueDrift(column=contract,method=Jensen-Shannon distance,threshold=0.1)",
+      "value": 0.4467377539229141
+    },
+    {
+      "metric": "ValueDrift(column=internet_service,method=Jensen-Shannon distance,threshold=0.1)",
+      "value": 0.017572635067919336
+    }
+  ]
+}

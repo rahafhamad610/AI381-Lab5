@@ -1,0 +1,43 @@
+rule_files: [rules.yaml]
+evaluation_interval: 15s
+tests:
+  - name: 90 percent fast, sufficient volume
+    interval: 15s
+    input_series:
+      - series: 'http_request_duration_seconds_count{namespace="churn",service="churn",path="/predict"}'
+        values: '0+20x24'
+      - series: 'http_request_duration_seconds_bucket{namespace="churn",service="churn",path="/predict",le="0.1"}'
+        values: '0+18x24'
+    alert_rule_test:
+      - eval_time: 90s
+        alertname: ChurnLatencyBudgetExceeded
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: ChurnLatencyBudgetExceeded
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: Fewer than 95% of prediction requests finished within 100 ms
+              description: Check CPU throttling, ready replicas and request volume before scaling or reverting.
+  - name: Exactly 95 percent fast meets the objective
+    interval: 15s
+    input_series:
+      - series: 'http_request_duration_seconds_count{namespace="churn",service="churn",path="/predict"}'
+        values: '0+20x24'
+      - series: 'http_request_duration_seconds_bucket{namespace="churn",service="churn",path="/predict",le="0.1"}'
+        values: '0+19x24'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ChurnLatencyBudgetExceeded
+        exp_alerts: []
+  - name: Sparse requests should not page
+    interval: 15s
+    input_series:
+      - series: 'http_request_duration_seconds_count{namespace="churn",service="churn",path="/predict"}'
+        values: '0+1x24'
+      - series: 'http_request_duration_seconds_bucket{namespace="churn",service="churn",path="/predict",le="0.1"}'
+        values: '0+0x24'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ChurnLatencyBudgetExceeded
+        exp_alerts: []
