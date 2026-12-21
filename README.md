@@ -15,7 +15,7 @@ Based on the AI381 Lab 5 starter by Dr. Tariq Al-Omari. The FastAPI service pred
 
 ## Run on minikube
 
-Use Ubuntu or WSL2 with Docker running, 4 CPUs and 6 GiB available for minikube. Run these commands from the repository root. The installer targets x86-64 Linux.
+Use Ubuntu or WSL2 with Docker running. The script selects 2 or 4 CPUs and 4 or 6 GiB for minikube based on Docker capacity. Allow at least 5 GiB for WSL2 to leave space for system overhead. Prefer 4 CPUs and 8 GiB for WSL2 when available. Run these commands from the repository root. The installer targets x86-64 Linux.
 
 ```bash
 bash scripts/install-tools.sh

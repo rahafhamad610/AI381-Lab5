@@ -4,14 +4,38 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.local/bin:$PATH"
 for tool in docker kubectl helm minikube; do command -v "$tool"; done
-docker info --format 'Docker server {{.ServerVersion}}, CPUs {{.NCPU}}, RAM {{.MemTotal}} bytes'
+# minikube 1.39 can report DRV_UNSUPPORTED_OS when its Docker probe times out.
+if ! info=$(timeout 45s docker info --format '{{.OSType}} {{.NCPU}} {{.MemTotal}}'); then
+  echo "Docker is unavailable. Start Docker Desktop and check Ubuntu WSL integration." >&2
+  exit 1
+fi
+read -r os available_cpus ram_bytes <<< "$info"
+ram_mib=$((ram_bytes / 1024 / 1024))
+echo "Docker server: $os, $available_cpus CPUs, $ram_mib MiB"
+if [[ $os != linux ]]; then
+  echo "Switch Docker Desktop to Linux containers and enable WSL2 integration for Ubuntu." >&2
+  exit 1
+fi
+
+cpus=${LAB_CPUS:-$((available_cpus >= 4 ? 4 : 2))}
+memory=${LAB_MEMORY:-$((ram_mib >= 7168 ? 6144 : 4096))}
+if (( cpus > available_cpus || memory > ram_mib )); then
+  echo "Requested $cpus CPUs and $memory MiB. Docker has $available_cpus CPUs and $ram_mib MiB." >&2
+  echo "Increase the WSL2 allocation, restart WSL and Docker Desktop, then retry." >&2
+  exit 1
+fi
+# Warm up Docker Desktop and test the same full query used by the driver.
+if ! timeout 15s docker system info --format '{{json .}}' >/dev/null; then
+  echo "Docker status failed or took too long. Restart Docker Desktop and check Ubuntu WSL integration." >&2
+  exit 1
+fi
 if ! grep -Eq 'image: ghcr.io/rahafhamad610/ai381-lab5:[0-9a-f]{40}$' deploy/deployment.yaml; then
   echo "Wait for CI to commit a released tag, then git pull --ff-only." >&2
   exit 1
 fi
 
 minikube start -p lab5 --driver=docker --kubernetes-version=v1.37.0 \
-  --cpus="${LAB_CPUS:-4}" --memory="${LAB_MEMORY:-6144}" --addons=metrics-server
+  --cpus="$cpus" --memory="$memory" --addons=metrics-server
 k() { kubectl --context lab5 "$@"; }
 k wait --for=condition=Ready nodes --all --timeout=180s
 k -n kube-system rollout status deployment/metrics-server --timeout=180s
