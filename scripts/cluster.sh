@@ -70,3 +70,7 @@ k -n churn get pods,svc,hpa,gateway,httproute
 k -n churn get httproute churn -o jsonpath='{.status.parents[*].conditions}'
 echo
 k top nodes
+echo "Grafana access instructions"
+echo "Codespaces terminal: kubectl -n monitoring port-forward deployment/monitoring-grafana 3000:3000"
+echo "Windows PowerShell: gh codespace ports forward 3000:3000"
+echo "Open http://localhost:3000"

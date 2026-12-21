@@ -12,6 +12,8 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: churn
+      # Allow the HPA to manage replica counts without Argo CD
+  # reverting automatic scaling decisions.
   ignoreDifferences:
     - group: apps
       kind: Deployment

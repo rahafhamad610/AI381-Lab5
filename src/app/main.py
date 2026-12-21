@@ -74,6 +74,7 @@ def health():
 
 @app.post("/predict")
 def predict(customer: Customer):
+        """Return the churn probability and the model version reported by /health."""
     X = pd.DataFrame([customer.model_dump()])[schema.FEATURES]
     p = float(model.predict_proba(X)[0, 1])  # column 1 = probability of churn
     PREDICTIONS.observe(p)

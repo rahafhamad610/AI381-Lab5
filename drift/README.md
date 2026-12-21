@@ -13,3 +13,15 @@ The included run used the local starter model. All 300 POST requests returned va
 | Internet service | 0.018, Jensen-Shannon | No |
 
 **Four of five inputs drifted (80%)**, exceeding the 50% dataset threshold. Internet service was left unchanged as a control. This synthetic shift could resemble a new high-price acquisition channel. Check units, source mix and labels before retraining. No new churn outcomes were observed, so this experiment cannot establish a drop in predictive accuracy.
+
+## Interpretation of Results
+
+The drift experiment showed that four out of five input
+features experienced significant distribution changes.
+
+Internet service remained below the drift threshold,
+with a distance of 0.018 compared with the threshold of 0.1.
+
+This experiment demonstrates the importance of monitoring
+incoming data after deployment. Detecting drift helps identify
+when further investigation or model retraining may be needed.

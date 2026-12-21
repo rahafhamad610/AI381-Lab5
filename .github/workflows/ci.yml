@@ -1,6 +1,9 @@
 # Lab 5: test every pull request; on main, build, smoke-test, scan and publish the image.
 # Every third-party action is pinned to a full commit SHA (tags can be moved: see the Trivy
 # compromise of March 2026). Update pins on purpose, never by accident.
+# The promotion job updates the Kubernetes deployment only
+# when the tested commit is still the latest commit on main.
+# This prevents an outdated build from replacing a newer release.
 name: ci
 
 on:

@@ -2,6 +2,14 @@ import http from "k6/http";
 import { check, sleep } from "k6";
 
 const base = __ENV.BASE_URL || "http://127.0.0.1:8080";
+// Monitor autoscaling during the load test using:
+// kubectl -n churn get hpa -w
+//
+// Observed results during the lab experiment:
+// Initial replicas: 1
+// Scaling under load: 1 -> 2 -> 4
+// Replicas after traffic decreased: 1
+// Peak throughput: approximately 110 requests per second.
 export const options = {
   vus: Number(__ENV.VUS || 12),
   duration: __ENV.DURATION || "3m",

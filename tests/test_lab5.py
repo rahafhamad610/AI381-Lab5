@@ -36,3 +36,13 @@ def test_service_probe_and_autoscaling_contracts():
     assert api["resources"]["requests"]["cpu"]
     assert rule["spec"]["groups"][0]["rules"][1]["alert"] == "ChurnLatencyBudgetExceeded"
     assert len(json.loads(Path("deploy/dashboard.json").read_text())["panels"]) == 4
+
+
+
+def test_error_panel_uses_fraction_scale():
+    panels = json.loads(Path("deploy/dashboard.json").read_text())["panels"]
+    panel = next(p for p in panels if p["id"] == 3)
+    fields = panel["fieldConfig"]["defaults"]
+    assert fields["unit"] == "percentunit"
+    assert fields["min"] == 0
+    assert fields["max"] == 1
