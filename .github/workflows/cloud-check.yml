@@ -18,11 +18,23 @@ jobs:
           bash scripts/install-tools.sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Start minikube and check Argo CD deployment
-        run: bash scripts/cluster.sh
+        shell: bash
+        run: |
+          set -eo pipefail
+          # Surface controller progress in the run summary without publishing full logs.
+          bash scripts/cluster.sh 2>&1 | tee /tmp/cluster.log | awk '
+            /condition met|successfully rolled out|^STATUS:|^Error:|^error:|Exiting due to|^Done!|^\* Done!/ {
+              print "::notice title=Cluster::" substr($0,1,400); fflush()
+            }
+            { print }
+          '
+          echo "::notice title=Deployment::Argo CD sync and API rollout complete"
+
       - name: Check the Gateway, prediction, scaling and monitoring
         run: |
           set -euo pipefail
           kubectl config use-context lab5
+          trap 'echo "::error title=Lab verification::Failed on workflow script line $LINENO"' ERR
           kubectl -n argocd get application churn
           kubectl -n churn get hpa,pods
           kubectl -n edge port-forward svc/traefik 8080:80 >/tmp/gateway.log 2>&1 &
@@ -35,6 +47,8 @@ jobs:
           load=$!
           for i in {1..7}; do sleep 15; kubectl -n churn get hpa; done
           wait "$load"
+          kubectl -n churn get hpa | awk '{ print "::notice title=Autoscaling::" $0 }'
+
           kubectl -n churn get pods
           kubectl -n churn get hpa churn -o json | jq -e '.status.currentReplicas > 1'
           curl -fsSG http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=churn:predict_fast_fraction:5m' | jq -e '.data.result[0].value'
@@ -42,6 +56,7 @@ jobs:
       - name: Inspect failed cluster
         if: failure()
         run: |
-          kubectl --context lab5 get pods -A || exit 0
-          kubectl --context lab5 -n argocd get application churn -o json | jq '.status | {sync,health,conditions}'
-          kubectl --context lab5 get events -A --field-selector type=Warning | tail -25
+          tail -10 /tmp/cluster.log 2>/dev/null | grep -vEi 'secret|token|password|https?://.*[?]' | cut -c1-400 | sed 's/^/::notice title=Startup::/' || true
+          kubectl --context lab5 get pods -A | awk 'NR>1 && $4!="Running" && $4!="Completed" {print "::notice title=Pod::" $0}' || exit 0
+          kubectl --context lab5 -n argocd get application churn -o json | jq -c '.status | {sync:.sync.status,health:.health.status,conditions}' | cut -c1-700 | sed 's/^/::notice title=Argo::/' || true
+          kubectl --context lab5 get events -A --field-selector type=Warning | tail -6 | cut -c1-360 | sed 's/^/::notice title=Events::/'
