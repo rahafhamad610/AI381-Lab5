@@ -26,7 +26,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: api
-          image: ghcr.io/rahafhamad610/ai381-lab5:a93fee1d1aac752a8ca56ec1b87a6c5bf586a625
+          image: ghcr.io/rahafhamad610/ai381-lab5:4df3589ab938ea98ad1465a85da9b9ac7aae6edc
           imagePullPolicy: IfNotPresent
           ports:
             - {name: http, containerPort: 8000}
